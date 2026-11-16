@@ -206,8 +206,9 @@ export function LensHero() {
           </div>
         </motion.div>
 
-        {/* Legenda depois que a lente abre */}
-        <motion.div style={{ opacity: capOpacity, y: capY }} className="absolute inset-x-0 bottom-0 z-10">
+        {/* Legenda depois que a lente abre. Fica por cima dos CTAs mesmo
+            invisível, então não pode capturar clique. */}
+        <motion.div style={{ opacity: capOpacity, y: capY }} className="pointer-events-none absolute inset-x-0 bottom-0 z-10">
           <div className="container mx-auto flex flex-col gap-3 px-6 pb-14 sm:flex-row sm:items-end sm:justify-between">
             <p className="text-4xl font-semibold tracking-[-0.03em] sm:text-6xl">Seu trabalho, em foco.</p>
             <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/60">85mm · f/1.4 · 1/500 · ISO 200</p>
@@ -216,7 +217,7 @@ export function LensHero() {
 
         <motion.div
           style={{ opacity: hintOpacity }}
-          className="absolute bottom-16 left-1/2 z-10 hidden -translate-x-1/2 font-mono text-[10px] uppercase tracking-[0.3em] text-[var(--visor-faint)] lg:block"
+          className="pointer-events-none absolute bottom-16 left-1/2 z-10 hidden -translate-x-1/2 font-mono text-[10px] uppercase tracking-[0.3em] text-[var(--visor-faint)] lg:block"
         >
           Role para abrir a lente
         </motion.div>

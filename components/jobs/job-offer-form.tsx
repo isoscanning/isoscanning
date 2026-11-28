@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import type { CreateJobOfferData, JobOffer, Specialty, UpdateJobOfferData } from "@/lib/data-service";
 import { JOB_TYPE_OPTIONS, LOCATION_TYPE_OPTIONS, toDateInputValue } from "@/lib/jobs/job-offer-display";
+import type { StandardFieldKey } from "@/lib/team-board";
 
 export interface JobOfferFormValues {
     title: string;
@@ -141,10 +142,26 @@ const parseMoney = (raw: string): number | null => {
  */
 export function validateJobOfferForm(
     values: JobOfferFormValues,
-    options: { rejectPastDates: boolean; today?: string }
+    options: {
+        rejectPastDates: boolean;
+        today?: string;
+        /**
+         * Item de time (quadro personalizado): título curto e descrição
+         * opcional; campos ocultos pelo quadro não são validados.
+         */
+        team?: { visible: Partial<Record<StandardFieldKey, boolean>> };
+    }
 ): string | null {
-    if (values.title.trim().length < 5) return "O título precisa ter pelo menos 5 caracteres.";
-    if (values.description.trim().length < 20) return "A descrição precisa ter pelo menos 20 caracteres.";
+    const visible = (key: StandardFieldKey) => !options.team || options.team.visible[key] !== false;
+    if (options.team) {
+        if (values.title.trim().length < 2) return "O título precisa ter pelo menos 2 caracteres.";
+    } else {
+        if (values.title.trim().length < 5) return "O título precisa ter pelo menos 5 caracteres.";
+        if (values.description.trim().length < 20) return "A descrição precisa ter pelo menos 20 caracteres.";
+    }
+    if (!visible("budget")) values = { ...values, noBudget: true };
+    if (!visible("dates")) values = { ...values, startDate: "", endDate: "" };
+    if (!visible("positions")) values = { ...values, positions: "1" };
 
     const min = values.noBudget ? null : parseMoney(values.budgetMin);
     const max = values.noBudget ? null : parseMoney(values.budgetMax);
@@ -262,6 +279,18 @@ interface JobOfferFormProps {
     onCancel: () => void;
     /** Aviso acima do formulário (ex.: vaga expirada). */
     banner?: React.ReactNode;
+    /**
+     * Quadro personalizado do time: campos padrão visíveis (ausente = todos).
+     * `false` esconde a seção/campo inteiro.
+     */
+    visibleFields?: Partial<Record<StandardFieldKey, boolean>>;
+    /** Conteúdo extra no topo (etapa, responsável) e no fim (campos personalizados). */
+    topSection?: React.ReactNode;
+    extraSection?: React.ReactNode;
+    /** Textos do item do time ("Landing page" em vez de "Vaga"). */
+    labels?: { header?: string; description?: string; title?: string; titlePlaceholder?: string; submit?: string };
+    /** Esconde a caixa "Vaga ativa" (membro editando a própria solicitação). */
+    hideActiveToggle?: boolean;
 }
 
 function SectionTitle({ icon: Icon, children }: { icon: React.ComponentType<{ className?: string }>; children: React.ReactNode }) {
@@ -283,12 +312,19 @@ export function JobOfferForm({
     onSubmit,
     onCancel,
     banner,
+    visibleFields,
+    topSection,
+    extraSection,
+    labels,
+    hideActiveToggle = false,
 }: JobOfferFormProps) {
     const set = (patch: Partial<JobOfferFormValues>) => onChange({ ...values, ...patch });
     const [locationIds, setLocationIds] = useState({ countryId: 0, stateId: 0, cityId: 0 });
     const isRemote = values.locationType === "remote";
     const today = todayInputValue();
     const isEdit = mode === "edit";
+    const isTeamBoard = !!visibleFields;
+    const show = (key: StandardFieldKey) => !visibleFields || visibleFields[key] !== false;
 
     return (
         <form onSubmit={onSubmit} noValidate={false}>
@@ -298,37 +334,41 @@ export function JobOfferForm({
                         <div className="p-2 rounded-lg bg-primary/10 text-primary">
                             {isEdit ? <Pencil className="h-5 w-5" /> : <Briefcase className="h-5 w-5" />}
                         </div>
-                        <CardTitle>{isEdit ? "Informações da Vaga" : "Detalhes da Oportunidade"}</CardTitle>
+                        <CardTitle>{labels?.header ?? (isEdit ? "Informações da Vaga" : "Detalhes da Oportunidade")}</CardTitle>
                     </div>
                     <CardDescription>
-                        {isEdit
-                            ? "Edite os detalhes da oportunidade. Quanto mais completa, menos dúvidas na execução."
-                            : "Quanto mais detalhes sobre data, local, entrega e pagamento, melhores as candidaturas."}
+                        {labels?.description ??
+                            (isEdit
+                                ? "Edite os detalhes da oportunidade. Quanto mais completa, menos dúvidas na execução."
+                                : "Quanto mais detalhes sobre data, local, entrega e pagamento, melhores as candidaturas.")}
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-8">
                     {banner}
+                    {topSection}
 
                     {/* 1. Básico */}
                     <div className="grid gap-6 p-4 rounded-xl bg-muted/30">
                         <div className="space-y-2">
-                            <Label htmlFor="title" className="text-base font-medium">Título da Vaga *</Label>
+                            <Label htmlFor="title" className="text-base font-medium">{labels?.title ?? "Título da Vaga"} *</Label>
                             <Input
                                 id="title"
                                 value={values.title}
                                 onChange={(e) => set({ title: e.target.value })}
-                                placeholder="Ex: Fotógrafo para Casamento em São Paulo"
+                                placeholder={labels?.titlePlaceholder ?? "Ex: Fotógrafo para Casamento em São Paulo"}
                                 required
-                                minLength={5}
+                                minLength={isTeamBoard ? 2 : 5}
                                 maxLength={150}
                                 className="text-lg py-6"
                             />
                         </div>
 
+                        {(show("specialty") || show("job_type")) && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {show("specialty") && (
                             <div className="space-y-2">
-                                <Label htmlFor="specialtyId">Especialidade *</Label>
-                                <Select value={values.specialtyId} onValueChange={(v) => set({ specialtyId: v })} required>
+                                <Label htmlFor="specialtyId">Especialidade{isTeamBoard ? "" : " *"}</Label>
+                                <Select value={values.specialtyId} onValueChange={(v) => set({ specialtyId: v })} required={!isTeamBoard}>
                                     <SelectTrigger id="specialtyId" className="h-12">
                                         <SelectValue placeholder="Selecione a área" />
                                     </SelectTrigger>
@@ -339,7 +379,9 @@ export function JobOfferForm({
                                     </SelectContent>
                                 </Select>
                             </div>
+                            )}
 
+                            {show("job_type") && (
                             <div className="space-y-2">
                                 <Label htmlFor="jobType">Tipo de Trabalho *</Label>
                                 <Select value={values.jobType} onValueChange={(v) => set({ jobType: v })}>
@@ -353,10 +395,13 @@ export function JobOfferForm({
                                     </SelectContent>
                                 </Select>
                             </div>
+                            )}
                         </div>
+                        )}
                     </div>
 
                     {/* 2. Localização */}
+                    {show("location") && (
                     <div className="grid gap-6">
                         <SectionTitle icon={MapPin}>Localização e Modalidade</SectionTitle>
 
@@ -415,12 +460,14 @@ export function JobOfferForm({
                             </div>
                         )}
                     </div>
+                    )}
 
                     {/* 3. Datas e horário */}
+                    {show("dates") && (
                     <div className="grid gap-6">
-                        <SectionTitle icon={Calendar}>Data e Horário do Trabalho</SectionTitle>
+                        <SectionTitle icon={Calendar}>{show("times") ? "Data e Horário do Trabalho" : "Datas"}</SectionTitle>
 
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div className={`grid grid-cols-2 gap-4 ${show("times") ? "md:grid-cols-4" : ""}`}>
                             <div className="space-y-2">
                                 <Label htmlFor="startDate">Início</Label>
                                 <Input
@@ -442,6 +489,7 @@ export function JobOfferForm({
                                     disabled={!values.startDate}
                                 />
                             </div>
+                            {show("times") && (<>
                             <div className="space-y-2">
                                 <Label htmlFor="startTime">Horário inicial</Label>
                                 <Input
@@ -460,17 +508,22 @@ export function JobOfferForm({
                                     onChange={(e) => set({ endTime: e.target.value })}
                                 />
                             </div>
+                            </>)}
                         </div>
                         <p className="text-xs text-muted-foreground -mt-3">
                             Vaga com data expira sozinha depois do último dia. Sem data, fica no ar até você pausar ou concluir.
                         </p>
                     </div>
+                    )}
 
                     {/* 4. Orçamento e pagamento */}
+                    {(show("budget") || show("payment") || show("invoice")) && (
                     <div className="grid gap-6">
-                        <SectionTitle icon={DollarSign}>Orçamento e Pagamento</SectionTitle>
+                        <SectionTitle icon={DollarSign}>{show("budget") ? "Orçamento e Pagamento" : "Pagamento"}</SectionTitle>
 
+                        {(show("budget") || show("payment")) && (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {show("budget") && (
                             <div className="space-y-2">
                                 <Label htmlFor="budgetMin">Orçamento Estimado (R$)</Label>
                                 <div className="flex gap-2">
@@ -519,7 +572,9 @@ export function JobOfferForm({
                                     </div>
                                 </div>
                             </div>
+                            )}
 
+                            {show("payment") && (
                             <div className="space-y-2">
                                 <Label htmlFor="paymentTerms">Forma e prazo de pagamento</Label>
                                 <Textarea
@@ -533,8 +588,11 @@ export function JobOfferForm({
                                 />
                                 <p className="text-xs text-muted-foreground">Entra no termo de acordo enviado ao profissional.</p>
                             </div>
+                            )}
                         </div>
+                        )}
 
+                        {show("invoice") && (
                         <div className="flex items-center gap-2 p-3 rounded-lg border bg-muted/30">
                             <input
                                 type="checkbox"
@@ -548,28 +606,35 @@ export function JobOfferForm({
                                 <span className="text-xs text-muted-foreground">O profissional deverá emitir NF para receber o pagamento.</span>
                             </div>
                         </div>
+                        )}
                     </div>
+                    )}
 
                     {/* 5. Descrição, requisitos e entrega */}
+                    {(show("description") || show("requirements") || show("positions")) && (
                     <div className="grid gap-6">
-                        <SectionTitle icon={FileText}>Descrição e Requisitos</SectionTitle>
+                        <SectionTitle icon={FileText}>{show("requirements") ? "Descrição e Requisitos" : "Descrição"}</SectionTitle>
 
+                        {show("description") && (
                         <div className="space-y-2">
-                            <Label htmlFor="description">Descrição da Vaga *</Label>
+                            <Label htmlFor="description">{isTeamBoard ? "Descrição" : "Descrição da Vaga *"}</Label>
                             <Textarea
                                 id="description"
                                 value={values.description}
                                 onChange={(e) => set({ description: e.target.value })}
-                                placeholder="Descreva o projeto, o contexto e o que você procura (mínimo 20 caracteres)..."
+                                placeholder={isTeamBoard ? "Contexto, o que precisa ser feito, observações..." : "Descreva o projeto, o contexto e o que você procura (mínimo 20 caracteres)..."}
                                 rows={6}
-                                required
-                                minLength={20}
+                                required={!isTeamBoard}
+                                minLength={isTeamBoard ? undefined : 20}
                                 maxLength={5000}
                                 className="resize-y min-h-[120px]"
                             />
                         </div>
+                        )}
 
-                        <div className="grid grid-cols-1 md:grid-cols-[1fr_180px] gap-6">
+                        {(show("requirements") || show("positions")) && (
+                        <div className={`grid grid-cols-1 gap-6 ${show("requirements") && show("positions") ? "md:grid-cols-[1fr_180px]" : ""}`}>
+                            {show("requirements") && (
                             <div className="space-y-2">
                                 <Label htmlFor="requirements">Requisitos / Equipamentos Necessários</Label>
                                 <Textarea
@@ -582,7 +647,9 @@ export function JobOfferForm({
                                     className="resize-y min-h-[100px]"
                                 />
                             </div>
-                            <div className="space-y-2">
+                            )}
+                            {show("positions") && (
+                            <div className="space-y-2 md:max-w-[180px]">
                                 <Label htmlFor="positions" className="flex items-center gap-1.5">
                                     <Users className="h-3.5 w-3.5" /> Profissionais
                                 </Label>
@@ -597,14 +664,19 @@ export function JobOfferForm({
                                 />
                                 <p className="text-xs text-muted-foreground">Quantos você vai contratar nesta vaga.</p>
                             </div>
+                            )}
                         </div>
+                        )}
                     </div>
+                    )}
 
                     {/* 6. Entrega */}
+                    {(show("deliverables") || show("delivery_deadline")) && (
                     <div className="grid gap-6">
                         <SectionTitle icon={ClipboardList}>Entrega do Material</SectionTitle>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {show("deliverables") && (
                             <div className="space-y-2">
                                 <Label htmlFor="deliverables">Entregáveis</Label>
                                 <Textarea
@@ -617,6 +689,8 @@ export function JobOfferForm({
                                     className="resize-y"
                                 />
                             </div>
+                            )}
+                            {show("delivery_deadline") && (
                             <div className="space-y-2">
                                 <Label htmlFor="deliveryDeadline">Prazo de entrega</Label>
                                 <Input
@@ -630,10 +704,14 @@ export function JobOfferForm({
                                     Vira o prazo sugerido no acordo com o profissional escolhido.
                                 </p>
                             </div>
+                            )}
                         </div>
                     </div>
+                    )}
 
-                    {isEdit && (
+                    {extraSection}
+
+                    {isEdit && !hideActiveToggle && (
                         <div className="flex items-center gap-2 p-4 rounded-lg border bg-muted/10">
                             <input
                                 type="checkbox"
@@ -666,7 +744,7 @@ export function JobOfferForm({
                             ) : (
                                 <>
                                     <Save className="h-4 w-4 mr-2" />
-                                    {isEdit ? "Salvar Alterações" : "Publicar Vaga"}
+                                    {labels?.submit ?? (isEdit ? "Salvar Alterações" : "Publicar Vaga")}
                                 </>
                             )}
                         </Button>

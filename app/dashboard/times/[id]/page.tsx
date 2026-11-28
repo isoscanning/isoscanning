@@ -148,7 +148,7 @@ function TeamHubInner() {
                   <MembersTab detail={detail} currentUserId={userProfile?.id ?? ""} onChanged={load} />
                 </TabsContent>
                 <TabsContent value="jobs">
-                  <JobsTab teamId={teamId} isManager={isManager} archived={!!detail.team.archived_at} />
+                  <JobsTab teamId={teamId} isManager={isManager} archived={!!detail.team.archived_at} members={detail.members} />
                 </TabsContent>
                 <TabsContent value="financeiro">
                   <FinanceTab teamId={teamId} teamName={detail.team.name} isOwner={detail.my_role === "owner"} onChanged={load} />

@@ -26,8 +26,10 @@ import {
 import {
   ArrowLeft, CalendarDays, Clock, MapPin, DollarSign, Users, UserCheck, UserPlus, MoreVertical, Pencil, Pause, Play,
   CheckCircle2, Trash2, Loader2, MessageSquare, FileSignature, ClipboardList, PlayCircle, Plus, Package, X, Check,
-  Briefcase, ExternalLink, Calendar, FileText, Receipt,
+  Briefcase, ExternalLink, Calendar, FileText, Receipt, History, UserCog, UserPen,
 } from "lucide-react";
+import { statusOf } from "@/lib/team-board";
+import { CustomFieldsView, StatusBadge, StatusSelect } from "../../components/board-ui";
 import { toast } from "sonner";
 import apiClient from "@/lib/api-service";
 import { useConfirmDialog } from "@/components/confirm-dialog";
@@ -208,6 +210,20 @@ function JobDetailInner() {
 
   const convokeCandidates = (members ?? []).filter((m) => !detail?.applications.some((a) => a.candidate_id === m.user_id && (a.status === "pending" || a.status === "accepted")));
 
+  // Quadro do time (SQL 84)
+  const boardCfg = detail?.board_config;
+  const boardInfo = detail?.board;
+  const currentStatus = boardCfg && boardInfo ? statusOf(boardCfg, boardInfo.status) : null;
+  const peopleById = new Map((detail?.people ?? []).map((p) => [p.id, p]));
+  const nameOf = (id: string) => peopleById.get(id)?.display_name;
+  const canManageMenu = isManager || !!boardInfo?.can_edit || !!boardInfo?.can_delete;
+  const showDescription = !!job && boardCfg?.standard_fields.description !== false && job.description !== job.title;
+
+  async function moveTo(statusKey: string) {
+    if (!boardCfg || !boardInfo || statusKey === boardInfo.status) return;
+    await run("move", () => teamsService.moveJobStatus(teamId, jobId, statusKey), `Movido para ${statusOf(boardCfg, statusKey).label}`);
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-background">
       {dialog}
@@ -230,32 +246,67 @@ function JobDetailInner() {
                 <div className="min-w-0 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-2xl md:text-3xl font-bold">{job.title}</h1>
-                    <Badge variant={isOpen ? "default" : "secondary"} title={status.hint}>{status.label}</Badge>
-                    <Badge variant="outline" className="border-teal-500/40 text-teal-700 dark:text-teal-300"><Users className="mr-1 h-3 w-3" /> Job do time</Badge>
+                    {currentStatus && <StatusBadge status={currentStatus} className="text-sm px-3 py-1" />}
+                    {!isOpen && <Badge variant="secondary" title={status.hint}>Escalação: {status.label.toLowerCase()}</Badge>}
+                    <Badge variant="outline" className="border-teal-500/40 text-teal-700 dark:text-teal-300"><Users className="mr-1 h-3 w-3" /> {boardCfg?.item_label.singular ?? "Job"} do time</Badge>
                   </div>
                   <p className="text-sm text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1">
                     {job.startDate && <span className="inline-flex items-center gap-1"><CalendarDays className="h-4 w-4" /> {formatTeamDate(job.startDate)}{job.endDate && job.endDate.slice(0, 10) !== job.startDate.slice(0, 10) ? ` – ${formatTeamDate(job.endDate)}` : ""}</span>}
                     {times && <span className="inline-flex items-center gap-1"><Clock className="h-4 w-4" /> {times}</span>}
                     {(job.venue || job.city) && <span className="inline-flex items-center gap-1"><MapPin className="h-4 w-4" /> {job.venue || [job.city, job.state].filter(Boolean).join("/")}</span>}
                     {hasJobBudget(job) && <span className="inline-flex items-center gap-1"><DollarSign className="h-4 w-4" /> {formatJobBudget(job)}</span>}
-                    <span className="inline-flex items-center gap-1"><Users className="h-4 w-4" /> {positionsLabel(detail.escalation.positions)}</span>
+                    {boardCfg?.standard_fields.positions !== false && <span className="inline-flex items-center gap-1"><Users className="h-4 w-4" /> {positionsLabel(detail.escalation.positions)}</span>}
                   </p>
                 </div>
-                {isManager && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {boardCfg && boardInfo?.can_move && (
+                    <div className="w-56">
+                      <StatusSelect board={boardCfg} value={boardInfo.status} onChange={moveTo} disabled={busy === "move"} />
+                    </div>
+                  )}
+                {canManageMenu && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild><Button variant="outline"><MoreVertical className="mr-2 h-4 w-4" /> Gerenciar</Button></DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem asChild><Link href={`/dashboard/times/${teamId}/jobs/${jobId}/editar`}><Pencil className="mr-2 h-4 w-4" /> Editar job</Link></DropdownMenuItem>
-                      {status.status === "open" && <DropdownMenuItem onClick={() => run("status", () => teamsService.updateJobStatus(teamId, jobId, "paused"), "Job pausado")}><Pause className="mr-2 h-4 w-4" /> Pausar candidaturas</DropdownMenuItem>}
-                      {(status.status === "paused" || status.status === "closed") && <DropdownMenuItem onClick={() => run("status", () => teamsService.updateJobStatus(teamId, jobId, "open"), "Job reaberto")}><Play className="mr-2 h-4 w-4" /> Reabrir</DropdownMenuItem>}
-                      {status.status === "expired" && <DropdownMenuItem asChild><Link href={`/dashboard/times/${teamId}/jobs/${jobId}/editar`}><Calendar className="mr-2 h-4 w-4" /> Novas datas e reabrir</Link></DropdownMenuItem>}
-                      {status.status !== "closed" && <DropdownMenuItem onClick={() => confirm({ title: "Concluir o job?", description: "Marca o trabalho como concluído. As escalações confirmadas permanecem no histórico.", confirmLabel: "Concluir", onConfirm: () => run("status", () => teamsService.updateJobStatus(teamId, jobId, "closed"), "Job concluído") })}><CheckCircle2 className="mr-2 h-4 w-4" /> Concluir job</DropdownMenuItem>}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => confirm({ title: "Excluir o job?", description: "Escalados perdem a reserva na agenda e são avisados. Briefings ligados continuam existindo.", destructive: true, confirmLabel: "Excluir", onConfirm: async () => { await teamsService.removeJob(teamId, jobId); toast.success("Job excluído"); router.push(`/dashboard/times/${teamId}?tab=jobs`); } })}><Trash2 className="mr-2 h-4 w-4" /> Excluir</DropdownMenuItem>
+                      {boardInfo?.can_edit && <DropdownMenuItem asChild><Link href={`/dashboard/times/${teamId}/jobs/${jobId}/editar`}><Pencil className="mr-2 h-4 w-4" /> Editar</Link></DropdownMenuItem>}
+                      {isManager && status.status === "open" && <DropdownMenuItem onClick={() => run("status", () => teamsService.updateJobStatus(teamId, jobId, "paused"), "Candidaturas pausadas")}><Pause className="mr-2 h-4 w-4" /> Pausar candidaturas</DropdownMenuItem>}
+                      {isManager && (status.status === "paused" || status.status === "closed") && <DropdownMenuItem onClick={() => run("status", () => teamsService.updateJobStatus(teamId, jobId, "open"), "Escalação reaberta")}><Play className="mr-2 h-4 w-4" /> Reabrir escalação</DropdownMenuItem>}
+                      {isManager && status.status === "expired" && <DropdownMenuItem asChild><Link href={`/dashboard/times/${teamId}/jobs/${jobId}/editar`}><Calendar className="mr-2 h-4 w-4" /> Novas datas e reabrir</Link></DropdownMenuItem>}
+                      {isManager && status.status !== "closed" && <DropdownMenuItem onClick={() => confirm({ title: "Encerrar a escalação?", description: "Ninguém mais se candidata a este item. As escalações confirmadas permanecem no histórico. A etapa no quadro não muda.", confirmLabel: "Encerrar", onConfirm: () => run("status", () => teamsService.updateJobStatus(teamId, jobId, "closed"), "Escalação encerrada") })}><CheckCircle2 className="mr-2 h-4 w-4" /> Encerrar escalação</DropdownMenuItem>}
+                      {boardInfo?.can_delete && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => confirm({ title: "Excluir este item?", description: "Escalados perdem a reserva na agenda e são avisados. Briefings ligados continuam existindo.", destructive: true, confirmLabel: "Excluir", onConfirm: async () => { await teamsService.removeJob(teamId, jobId); toast.success("Item excluído"); router.push(`/dashboard/times/${teamId}?tab=jobs`); } })}><Trash2 className="mr-2 h-4 w-4" /> Excluir</DropdownMenuItem>
+                        </>
+                      )}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
+                </div>
               </div>
+
+              {/* Quadro: campos personalizados, responsável e quem abriu */}
+              {boardCfg && boardInfo && (boardCfg.custom_fields.length > 0 || boardInfo.assignee_id || boardInfo.created_by) && (
+                <Card>
+                  <CardContent className="p-5 space-y-4">
+                    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+                      <span className="inline-flex items-center gap-1.5 text-muted-foreground"><UserCog className="h-4 w-4" /> Responsável: <strong className="text-foreground font-medium">{boardInfo.assignee_id ? nameOf(boardInfo.assignee_id) ?? "Membro" : "ninguém"}</strong></span>
+                      {boardInfo.created_by && <span className="inline-flex items-center gap-1.5 text-muted-foreground"><UserPen className="h-4 w-4" /> Aberto por <strong className="text-foreground font-medium">{nameOf(boardInfo.created_by) ?? "ex-membro"}</strong></span>}
+                      {boardInfo.status_changed_at && <span className="inline-flex items-center gap-1.5 text-muted-foreground"><History className="h-4 w-4" /> Na etapa desde {new Date(boardInfo.status_changed_at).toLocaleDateString("pt-BR")}</span>}
+                    </div>
+                    {boardCfg.custom_fields.length > 0 && (
+                      <div className="border-t pt-4">
+                        <CustomFieldsView
+                          board={boardCfg}
+                          values={boardInfo.custom_fields}
+                          nameOf={nameOf}
+                          emptyHint={<p className="text-sm text-muted-foreground">Nenhum campo preenchido ainda.{boardInfo.can_edit ? " Use Gerenciar → Editar." : ""}</p>}
+                        />
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
 
               <Tabs value={tab} onValueChange={changeTab} className="space-y-6">
                 <div className="overflow-x-auto -mx-4 px-4">
@@ -501,19 +552,48 @@ function JobDetailInner() {
                   <Card>
                     <CardContent className="p-5 space-y-4 text-sm">
                       <div className="flex flex-wrap gap-2">
-                        <Badge variant="secondary"><Briefcase className="mr-1 h-3 w-3" /> {jobTypeLabel(job.jobType)}</Badge>
+                        {boardCfg?.standard_fields.job_type !== false && <Badge variant="secondary"><Briefcase className="mr-1 h-3 w-3" /> {jobTypeLabel(job.jobType)}</Badge>}
                         <Badge variant="secondary">{job.category}</Badge>
                         {job.requiresInvoice && <Badge variant="outline"><Receipt className="mr-1 h-3 w-3" /> Exige nota fiscal</Badge>}
                       </div>
-                      <div>
-                        <p className="font-medium mb-1">Descrição</p>
-                        <p className="whitespace-pre-line text-muted-foreground">{job.description}</p>
-                      </div>
+                      {showDescription && (
+                        <div>
+                          <p className="font-medium mb-1">Descrição</p>
+                          <p className="whitespace-pre-line text-muted-foreground">{job.description}</p>
+                        </div>
+                      )}
                       {job.requirements && <div><p className="font-medium mb-1">Requisitos</p><p className="whitespace-pre-line text-muted-foreground">{job.requirements}</p></div>}
                       {job.paymentTerms && <div><p className="font-medium mb-1">Pagamento</p><p className="whitespace-pre-line text-muted-foreground">{job.paymentTerms}</p></div>}
-                      <p className="text-xs text-muted-foreground">Publicado por {job.employerName}.</p>
+                      <p className="text-xs text-muted-foreground">Em nome de {job.employerName}.</p>
                     </CardContent>
                   </Card>
+
+                  {/* Histórico de etapas */}
+                  {boardCfg && detail.status_history.length > 0 && (
+                    <Card>
+                      <CardHeader className="pb-3"><CardTitle className="text-base flex items-center gap-2"><History className="h-4 w-4" /> Histórico de etapas</CardTitle></CardHeader>
+                      <CardContent>
+                        <ol className="relative space-y-4 border-l pl-5">
+                          {detail.status_history.map((h) => {
+                            const to = statusOf(boardCfg, h.to_status);
+                            const from = h.from_status ? boardCfg.statuses.find((s) => s.key === h.from_status) : null;
+                            return (
+                              <li key={h.id} className="text-sm">
+                                <span className="absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full" style={{ backgroundColor: to.color }} />
+                                <p>
+                                  <strong className="font-medium">{h.actor?.display_name ?? "Alguém"}</strong>{" "}
+                                  {h.from_status ? <>moveu{from ? <> de <span className="text-muted-foreground">{from.label}</span></> : null} para</> : "abriu em"}{" "}
+                                  <StatusBadge status={to} className="align-middle" />
+                                </p>
+                                <p className="text-xs text-muted-foreground">{new Date(h.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</p>
+                                {h.note && <p className="mt-1 text-muted-foreground">“{h.note}”</p>}
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </CardContent>
+                    </Card>
+                  )}
                 </TabsContent>
               </Tabs>
             </>

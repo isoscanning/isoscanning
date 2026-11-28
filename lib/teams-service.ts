@@ -5,6 +5,7 @@
 import apiClient from "./api-service";
 import type { CreateJobOfferData, JobOffer, UpdateJobOfferData } from "./data-service";
 import type { Briefing } from "./briefing-pro-types";
+import type { CustomValues, TeamJobBoard } from "./team-board";
 import type {
   Team,
   TeamAnnouncement,
@@ -13,6 +14,7 @@ import type {
   TeamInvitationRow,
   TeamInvitePreview,
   TeamJobApplication,
+  TeamJobBoardView,
   TeamJobDetail,
   TeamJobRow,
   TeamListRow,
@@ -21,6 +23,13 @@ import type {
   TeamMessage,
   TeamProfileSummary,
 } from "./teams-types";
+
+/** Campos do quadro enviados junto com o job (SQL 84). */
+export interface TeamJobBoardPayload {
+  board_status?: string;
+  custom_fields?: CustomValues;
+  assignee_id?: string | null;
+}
 
 export interface CreateTeamPayload {
   name: string;
@@ -109,12 +118,26 @@ export const teamsService = {
     return data;
   },
 
+  // ─── Quadro de jobs (SQL 84) ────────────────────────────────────────────
+  async getJobBoard(teamId: string): Promise<TeamJobBoardView> {
+    const { data } = await apiClient.get(`/teams/${teamId}/job-board`);
+    return data;
+  },
+  async updateJobBoard(teamId: string, board: TeamJobBoard): Promise<TeamJobBoardView> {
+    const { data } = await apiClient.put(`/teams/${teamId}/job-board`, { board });
+    return data;
+  },
+  async moveJobStatus(teamId: string, jobId: string, status: string, note?: string): Promise<{ status: string; status_changed_at: string | null }> {
+    const { data } = await apiClient.patch(`/teams/${teamId}/jobs/${jobId}/board-status`, { status, note });
+    return data;
+  },
+
   // ─── Jobs ───────────────────────────────────────────────────────────────
   async listJobs(teamId: string): Promise<TeamJobRow[]> {
     const { data } = await apiClient.get(`/teams/${teamId}/jobs`);
     return data;
   },
-  async createJob(teamId: string, payload: CreateJobOfferData): Promise<JobOffer> {
+  async createJob(teamId: string, payload: Partial<CreateJobOfferData> & { title: string } & TeamJobBoardPayload): Promise<JobOffer> {
     const { data } = await apiClient.post(`/teams/${teamId}/jobs`, payload);
     return data;
   },
@@ -122,7 +145,7 @@ export const teamsService = {
     const { data } = await apiClient.get(`/teams/${teamId}/jobs/${jobId}`);
     return data;
   },
-  async updateJob(teamId: string, jobId: string, payload: UpdateJobOfferData): Promise<JobOffer> {
+  async updateJob(teamId: string, jobId: string, payload: UpdateJobOfferData & Omit<TeamJobBoardPayload, "board_status">): Promise<JobOffer> {
     const { data } = await apiClient.put(`/teams/${teamId}/jobs/${jobId}`, payload);
     return data;
   },

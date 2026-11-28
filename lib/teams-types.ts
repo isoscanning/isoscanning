@@ -2,6 +2,7 @@
 // como o backend devolve as linhas).
 
 import type { JobOffer } from "@/lib/data-service";
+import type { CustomValues, TeamJobBoard } from "@/lib/team-board";
 
 export type TeamRole = "owner" | "manager" | "member";
 export type TeamMemberStatus = "invited" | "active" | "declined" | "removed" | "left";
@@ -166,12 +167,44 @@ export interface TeamJobApplicationView extends TeamJobApplication {
   member_job_role: string | null;
 }
 
+/** Situação do item no quadro do time (SQL 84) + o que eu posso fazer nele. */
+export interface TeamJobBoardInfo {
+  status: string;
+  custom_fields: CustomValues;
+  created_by: string | null;
+  assignee_id: string | null;
+  status_changed_at: string | null;
+  can_edit: boolean;
+  can_move: boolean;
+  can_delete: boolean;
+}
+
 export interface TeamJobRow {
   job: JobOffer;
   positions: number;
   confirmed_count: number;
   pending_count: number;
   my_application: Pick<TeamJobApplication, "id" | "status" | "origin" | "team_role"> | null;
+  board: TeamJobBoardInfo;
+}
+
+export interface TeamJobBoardView {
+  board: TeamJobBoard;
+  my_role: TeamRole;
+  can_configure: boolean;
+  can_create: boolean;
+  customized: boolean;
+}
+
+export interface TeamJobHistoryEntry {
+  id: string;
+  job_offer_id: string;
+  from_status: string | null;
+  to_status: string;
+  changed_by: string | null;
+  note: string | null;
+  created_at: string;
+  actor: TeamProfileSummary | null;
 }
 
 export interface TeamJobBriefingSummary {
@@ -200,6 +233,11 @@ export interface TeamJobDetail {
   my_application: TeamJobApplicationView | null;
   briefings: TeamJobBriefingSummary[];
   escalation: { positions: number; confirmed: number; pending: number; complete: boolean };
+  /** Quadro do time (SQL 84). */
+  board_config: TeamJobBoard;
+  board: TeamJobBoardInfo;
+  status_history: TeamJobHistoryEntry[];
+  people: TeamProfileSummary[];
 }
 
 export interface TeamMessage {

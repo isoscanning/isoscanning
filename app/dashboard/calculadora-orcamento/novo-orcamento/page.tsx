@@ -1801,7 +1801,7 @@ function StepPreco({ form, set, breakdown, finalPrice, profit }: {
       <section className="space-y-4">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center"><User className="h-4 w-4" /></div>
-          <div><p className="text-base font-semibold">Cliente</p><p className="text-xs text-muted-foreground">Necessário para enviar a proposta e gerar o contrato. Pode preencher depois.</p></div>
+          <div><p className="text-base font-semibold">Cliente</p><p className="text-xs text-muted-foreground">Só o nome é necessário para enviar a proposta e gerar o contrato. Os demais campos são opcionais.</p></div>
         </div>
         <div className="grid sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
@@ -1893,7 +1893,7 @@ function StepResumo({ form, snapshot, breakdown, finalPrice, profit, error, savi
 }) {
   const jobs = Math.max(1, n(form.jobsPerMonth));
   const members = teamAllowed ? form.staffMembers : [];
-  const hasClient = !!form.clientName.trim() && !!form.clientEmail.trim();
+  const hasClient = !!form.clientName.trim();
 
   type Row = { label: string; value: number; sub?: boolean; color?: string };
   const rows: Row[] = [
@@ -1956,9 +1956,9 @@ function StepResumo({ form, snapshot, breakdown, finalPrice, profit, error, savi
         <div>
           <p className="font-semibold flex items-center gap-1.5"><User className="h-4 w-4 text-muted-foreground" /> Cliente</p>
           {hasClient ? (
-            <p className="text-muted-foreground mt-1">{form.clientName} · {form.clientEmail}{form.clientPhone ? ` · ${form.clientPhone}` : ""}</p>
+            <p className="text-muted-foreground mt-1">{[form.clientName, form.clientEmail, form.clientPhone].filter((v) => v.trim()).join(" · ")}</p>
           ) : (
-            <p className="text-muted-foreground mt-1">Não informado — necessário para enviar a proposta e gerar o contrato.</p>
+            <p className="text-muted-foreground mt-1">Nome não informado — necessário para enviar a proposta e gerar o contrato.</p>
           )}
           {form.validUntil && <p className="text-xs text-muted-foreground mt-1">Válida até {formatDateOnly(form.validUntil)}</p>}
         </div>

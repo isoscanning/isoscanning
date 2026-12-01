@@ -246,9 +246,10 @@ export default function QuoteDetailPage() {
   const canSend = (quote.status === "draft" || quote.status === "rejected" || (quote.status === "sent" && quote.isExpired)) && !activeContract;
   const canWithdraw = (quote.status === "sent" || quote.status === "approved") && !activeContract;
   const canCreateContract = quote.status !== "rejected" && !activeContract;
-  const hasClient = !!quote.clientName?.trim() && !!quote.clientEmail?.trim();
+  // Só o nome do cliente é obrigatório; e-mail, telefone e CPF/CNPJ são opcionais.
+  const hasClient = !!quote.clientName?.trim();
   const missingForSend: string[] = [];
-  if (!hasClient) missingForSend.push("nome e e-mail do cliente");
+  if (!hasClient) missingForSend.push("nome do cliente");
   if (quote.finalPrice <= 0) missingForSend.push("preço da proposta");
   const editHref = (step?: number) => `/dashboard/calculadora-orcamento/novo-orcamento?editId=${quote.id}${step !== undefined ? `&step=${step}` : ""}`;
 
@@ -513,7 +514,7 @@ export default function QuoteDetailPage() {
               {hasClient ? (
                 <div className="grid sm:grid-cols-2 gap-3 text-sm">
                   <div><p className="text-xs text-muted-foreground">Nome</p><p className="font-medium">{quote.clientName}</p></div>
-                  <div><p className="text-xs text-muted-foreground flex items-center gap-1"><Mail className="h-3 w-3" /> E-mail</p><p className="font-medium break-all">{quote.clientEmail}</p></div>
+                  {quote.clientEmail && <div><p className="text-xs text-muted-foreground flex items-center gap-1"><Mail className="h-3 w-3" /> E-mail</p><p className="font-medium break-all">{quote.clientEmail}</p></div>}
                   {quote.clientPhone && <div><p className="text-xs text-muted-foreground flex items-center gap-1"><Phone className="h-3 w-3" /> Telefone</p><p className="font-medium">{quote.clientPhone}</p></div>}
                   {quote.clientDocument && <div><p className="text-xs text-muted-foreground">CPF/CNPJ</p><p className="font-medium">{quote.clientDocument}</p></div>}
                 </div>
@@ -724,7 +725,7 @@ export default function QuoteDetailPage() {
                   Um contrato de prestação de serviços será criado em rascunho, já com o evento, o escopo, o valor de <strong>{fmtBRL(quote.finalPrice)}</strong> e as condições de pagamento. Você revisa o texto e envia para assinatura. Quando todas as partes assinarem, a agenda é reservada e o valor entra no financeiro.
                 </>
               ) : (
-                <>Informe o nome e o e-mail do cliente na proposta antes de gerar o contrato.</>
+                <>Informe o nome do cliente na proposta antes de gerar o contrato.</>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
